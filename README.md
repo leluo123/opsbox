@@ -4,14 +4,28 @@
 > **Windows 10（1809 及以上）或 Windows 11，64 位。不兼容 Windows 7 / 8 / 8.1，也不支持 32 位系统。**
 > （打包用的是 Python 3.13，官方已不支持 Win7；另外 Win10 2004 以下没有 `pnputil /enum-devices`，外设页的 USB/蓝牙列表会是空的）
 
+## 截图
+
+| 主页 · 设备体检 | 网络 · 连接信息 |
+|:---:|:---:|
+| ![主页](docs/screens/01-home.png) | ![连接信息](docs/screens/02-net-info.png) |
+| **网络 · 局域网设备**（主机名已改写） | **网络 · 外设 / ADB / 串口（USB）** |
+| ![局域网设备](docs/screens/02-net-lan.png) | ![USB 设备](docs/screens/03-usb.png) |
+| **文件管理 · 系统垃圾清理** | **AI 助手 · Agent 模式（工具调用）** |
+| ![系统垃圾清理](docs/screens/04-files-junk.png) | ![AI Agent](docs/screens/06-ai-agent.png) |
+
+> 截图均为本机实拍；局域网设备的主机名已改写，AI 页的接口信息已做替换。
+
+---
+
 ## v2.5 更新 —— 开源发布版
 
-- **移除内置的私有 API 配置**：仓库里不再包含任何接口地址 / 模型名 / API Key。AI 助手和 Agent 需要自己配（三选一）：
-  1. GUI「AI 设置」里填（存 `%LOCALAPPDATA%\opsbox\ai.json`）
+- **移除内置的私有 API 配置**：仓库里**不含任何接口地址 / 模型名 / API Key**，也**不提供、不代理、不附送任何公开或免费的模型 / 额度**。
+  AI 助手 / Agent 要用，得你自己准备一个 OpenAI 兼容接口（自己申请、自己付费或领额度），任选一种填法：
+  1. GUI「AI 设置」里填（存 `%LOCALAPPDATA%\opsbox\ai.json`，格式见 `examples/ai.example.json`）
   2. 环境变量：`OPSBOX_AI_BASE` / `OPSBOX_AI_KEY` / `OPSBOX_AI_MODEL`
-  3. 「免费模型预设」：设 `HUNYUAN_API_KEY` / `ZHIPUAI_API_KEY` / `SILICONFLOW_API_KEY` / `DASHSCOPE_API_KEY` / `OPENROUTER_API_KEY` 任意一个
 - **明确不兼容 Windows 7**（见上方系统要求）
-- 补 `LICENSE`（MIT）与 `.gitignore`
+- 补 `LICENSE`（MIT）、`.gitignore`，并加了 `docs/screens/` 界面截图
 
 ---
 
@@ -48,7 +62,7 @@
 
 ## v2.2 更新
 
-- **AI 接口不内置**：改成自己填（ai.json / 环境变量 / 免费预设）；「AI 助手」页顶部有 **拉取模型列表** 按钮，
+- **AI 接口不内置**：改成自己填（ai.json / 环境变量）；「AI 助手」页顶部有 **拉取模型列表** 按钮，
   拉到后在下拉框里选一个即可替换模型并保存到 `%LOCALAPPDATA%\opsbox\ai.json`
 - **静默执行**：所有外部命令（cmd / powershell / ping / tracert / netsh / ipconfig / tasklist / sc / netstat / arp）
   统一 `CREATE_NO_WINDOW`，GUI 里执行不再闪黑框
@@ -124,12 +138,12 @@
 - **启动项（新）**：每行带上**应用图标**（`SHGetFileInfoW`→HICON→GetDIBits→tk.PhotoImage，纯 ctypes），
   禁用/恢复/删除/打开位置不变
 - **AI 助手（新）**：
-  - 自动读本机 Hermes 配置（`%LOCALAPPDATA%\hermes\config.yaml`）的 providers，或在「AI 设置」里填任意 OpenAI 兼容接口
-  - 新增 **免费模型预设**（设置里下拉直接选）：**混元 Hunyuan（hy）hunyuan-lite 免费**、智谱 glm-4-flash、
-    硅基流动、阿里百炼 qwen-flash、OpenRouter :free
-  - **自动回退**：主用报 quota/403/402/503/429 时自动切到下一个可用候选（比如 hy 免费模型），并在对话里提示切换
-  - key 可用环境变量：`HUNYUAN_API_KEY` / `ZHIPUAI_API_KEY` / `SILICONFLOW_API_KEY` / `DASHSCOPE_API_KEY` / `OPENROUTER_API_KEY`
-    （或在「AI 设置」里手填）
+  - 接口要自己配：在「AI 设置」里填任意 OpenAI 兼容接口（Base URL / API Key / 模型名），或设环境变量
+    `OPSBOX_AI_BASE` / `OPSBOX_AI_KEY` / `OPSBOX_AI_MODEL`，或写 `%LOCALAPPDATA%\opsbox\ai.json`
+  - 也支持读本机 Hermes 配置（`%LOCALAPPDATA%\hermes\config.yaml`）里的 providers（这台机器装了 Hermes 才读得到）
+  - **本项目不提供任何公开 / 免费的模型**：用哪个模型、Key 从哪来，全由你自己准备
+  - **自动回退**：主接口报 quota/403/402/503/429 时自动切到下一个已配置的候选，并在对话里提示切换
+  - 「拉取模型列表」：填好 Base URL + Key 后可拉 `/models`，在下拉里选模型
 
 ---
 
@@ -188,10 +202,14 @@ opsbox\
 │   ├─ hardware.py    设备信息（CIM：型号/CPU/内存/GPU/硬盘健康/存储）
 │   ├─ startup.py     启动项（注册表 + 启动文件夹 + 备份恢复）
 │   ├─ icons.py       exe/lnk 图标 → tk.PhotoImage（纯 ctypes）
-│   ├─ ai.py          AI 接入 + 免费模型预设 + 候选回退
+│   ├─ ai.py          AI 接入（OpenAI 兼容：ai.json / 环境变量 / Hermes 配置）+ 候选回退
+│   ├─ agent.py       Agent 内核（pi agent 式 agent loop + 14 个工具）
+│   ├─ netdev.py      USB / 蓝牙 / 无线 ADB / 串口（Win32 API）
+│   ├─ elevate.py     启动提权（runas），失败回退普通模式
 │   └─ gui\           tkinter 界面
 ├─ main.py / main_gui.py   两个入口
 ├─ build.bat / build.ps1
+├─ docs\screens\    README 用的界面截图
 └─ dist\opsbox.exe、dist\opsbox-gui.exe
 ```
 
@@ -208,7 +226,7 @@ build.bat
 
 - 局域网扫描 / 端口指纹 / `fix` 这些请只对自己有权限的网络使用；`fix` 里写操作会弹 UAC，高危项有二次确认。
 - 硬盘寿命/温度、`Get-StorageReliabilityCounter` 需要管理员。
-- AI：本仓库不内置任何 Key。在「AI 设置」里选一个免费预设并填对应 Key（如 `HUNYUAN_API_KEY`），或填自己的 OpenAI 兼容接口；主用失败会自动回退到下一个候选。
+- AI：本仓库不内置任何 Key，**也不提供任何免费的公开模型**——接口和 Key 都得你自己准备（「AI 设置」里填 Base URL / Key / 模型）。主用失败会自动回退到下一个已配置候选。
 - 清理永远跳过 exe 解压目录/自身目录/`%LOCALAPPDATA%\opsbox`，不会把自己删掉。
 
 MIT License（见 `LICENSE`）。
