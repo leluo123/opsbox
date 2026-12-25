@@ -158,6 +158,7 @@ class NetworkPage(BasePage):
         ttk.Label(bar, text="网段").pack(side="left")
         self.lan_cidr = ttk.Entry(bar, width=20)
         self.lan_cidr.pack(side="left", padx=(4, 8))
+        self.lan_cidr.bind("<Return>", lambda e: self.scan_lan())
         ttk.Button(bar, text="扫描本网段", style="Accent.TButton", command=self.scan_lan).pack(side="left")
         self.lan_auto = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="自动刷新 (30s)", variable=self.lan_auto,
