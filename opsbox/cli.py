@@ -464,6 +464,115 @@ def cmd_iperf(args, ui):
     return 0
 
 
+# ---------------------------------------------------------------- 交换机（Cisco / H3C / 华为）
+def cmd_sw(args, ui):
+    from . import switchnet as SW
+    if getattr(args, "name_opt", None) and not args.name:
+        args.name = args.name_opt
+    act = (args.action or "list").lower()
+    devs = SW.load_devices()
+
+    if act == "list":
+        if ui.as_json:
+            ui.emit_json({"devices": devs})
+            return 0
+        if not devs:
+            ui.write("还没有交换机。添加：opsbox sw add --name core --host 192.168.1.2 --vendor cisco --user admin --password xxx")
+            return 0
+        for d in devs:
+            ui.write("%-18s %-8s %-7s %s:%s  用户 %s" % (
+                d.get("name"), d.get("vendor"), d.get("proto"),
+                d.get("host"), d.get("port"), d.get("user") or "-"))
+        return 0
+
+    if act == "add":
+        if not args.name or not args.host:
+            ui.err("用法: opsbox sw add --name <名字> --host <IP> [--vendor cisco|h3c|huawei] [--proto telnet|ssh] "
+                   "[--port 23] [--user admin] [--password xxx]")
+            return 1
+        proto = (args.proto or "telnet").lower()
+        dev = {"name": args.name, "host": args.host, "proto": proto,
+               "port": args.port or (22 if proto == "ssh" else 23),
+               "vendor": (args.vendor or "cisco").lower(),
+               "user": args.user or "", "password": args.password or "", "save_password": True}
+        SW.upsert_device(dev)
+        ui.write("已保存: %s (%s %s)" % (dev["name"], dev["vendor"], dev["host"]))
+        return 0
+
+    if act == "rm":
+        if not args.name:
+            ui.err("用法: opsbox sw rm <名字>")
+            return 1
+        SW.remove_device(args.name)
+        ui.write("已删除 %s" % args.name)
+        return 0
+
+    # 下面都要连设备
+    dev = next((d for d in devs if d.get("name") == args.name), None)
+    if not dev:
+        ui.err("没有设备 %r（opsbox sw list 看清单）" % args.name)
+        return 1
+
+    if act == "diff":
+        files = SW.list_backups()
+        if args.rest and len(args.rest) >= 2:
+            d = SW.diff_files(args.rest[0], args.rest[1])
+        else:
+            mine = SW.list_backups(args.name)
+            if len(mine) < 2:
+                ui.err("备份不足 2 份，先备份：opsbox sw backup %s" % args.name)
+                return 1
+            d = SW.diff_files(mine[1], mine[0])
+        ui.write(d or "(无差异)")
+        return 0
+
+    c = SW.SwitchClient(dev, timeout=10)
+    try:
+        c.connect()
+    except Exception as exc:  # noqa: BLE001
+        ui.err("连接失败: %s" % exc)
+        return 1
+    try:
+        if act == "run":
+            cmd = " ".join(args.rest).strip()
+            if not cmd:
+                ui.err('用法: opsbox sw run <名字> "show version"')
+                return 1
+            ui.write(c.run(cmd, idle=0.8, maxtime=120))
+            return 0
+        if act == "check":
+            res = SW.health_check(c)
+            for k, v in (res["summary"].get("info") or {}).items():
+                ui.write("%-8s %s" % (k, v))
+            for f in res["summary"].get("findings") or []:
+                ui.write("  [%s] %s %s" % (f["level"], f["title"], f.get("detail", "")))
+            if args.raw:
+                for k, v in res["outputs"].items():
+                    ui.write("\n### " + k)
+                    ui.write(v[:3000])
+            return 0
+        if act == "backup":
+            path, text = SW.backup_config(c)
+            ui.write("已备份 %d 字节 → %s" % (len(text), path))
+            return 0
+        if act == "apply":
+            cmds = [x for x in args.rest if x.strip()]
+            if not cmds:
+                ui.err('用法: opsbox sw apply <名字> "vlan 100" "name test" [--save]')
+                return 1
+            res = SW.apply_commands(c, cmds, save=bool(args.save))
+            ui.write("下发 %d 条；改动 +%d / -%d 行" % (
+                len(res["commands"]), res["stats"]["added"], res["stats"]["removed"]))
+            ui.write("改前备份: %s" % res["before"])
+            ui.write("改后备份: %s" % res["after"])
+            ui.write(res["diff"][:4000] or "(无差异)")
+            return 0
+        ui.err("未知动作: %s" % act)
+        return 1
+    finally:
+        c.close()
+
+
 # ================================================================== 其它元命令
 def cmd_lan(args, ui):
     from . import netinfo
@@ -967,6 +1076,23 @@ def build_parser():
     sp.add_argument("--port", type=int, default=5201)
     sp.add_argument("--secs", type=int, default=5)
     sp.add_argument("--reverse", action="store_true", help="反向上传测速")
+
+    # ---------------- 交换机配置助手
+    g = "9) 交换机（Cisco / H3C / 华为）"
+    sp = add("sw", cmd_sw, "%s：交换机助手（list/add/rm/run/check/backup/apply/diff）" % g, alias=["switch"])
+    sp.add_argument("action", nargs="?", default="list",
+                    choices=["list", "add", "rm", "run", "check", "backup", "apply", "diff"])
+    sp.add_argument("name", nargs="?", default=None, help="设备名（add 时用 --name）")
+    sp.add_argument("rest", nargs="*", help="run: 命令；apply: 一行一条配置；diff: 两个备份文件")
+    sp.add_argument("--name", dest="name_opt", default=None)
+    sp.add_argument("--host", default=None)
+    sp.add_argument("--vendor", default="cisco", help="cisco / h3c / huawei")
+    sp.add_argument("--proto", default="telnet", help="telnet / ssh")
+    sp.add_argument("--port", type=int, default=0)
+    sp.add_argument("--user", default=None)
+    sp.add_argument("--password", default=None)
+    sp.add_argument("--save", action="store_true", help="apply 后顺手保存配置")
+    sp.add_argument("--raw", action="store_true", help="check 时把原始输出也打出来")
 
     add("about", cmd_about, "关于本工具")
 
