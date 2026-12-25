@@ -1,0 +1,7 @@
+{
+  "_comment": "复制为 %LOCALAPPDATA%\\opsbox\\ai.json（或 GUI「AI 设置」里填同样内容）。填你自己的 OpenAI 兼容接口。",
+  "base_url": "https://api.example.com/v1",
+  "api_key": "sk-your-key-here",
+  "model": "your-model-name",
+  "models": ["your-model-name"]
+}

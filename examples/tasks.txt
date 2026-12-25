@@ -1,0 +1,19 @@
+# opsbox 批处理示例：把常用巡检动作串起来
+# 用法: opsbox batch -f examples\tasks.txt
+# 每行就是一条 opsbox 子命令（不要写 opsbox 前缀），# 开头是注释
+
+sysinfo
+whoami
+ports --listen
+top -n 10
+du C:\Windows\Logs --top 10
+cmd "ipconfig /all"
+ps "Get-Service | Where-Object Status -eq 'Running' | Select-Object -First 10 Name,DisplayName"
+
+# 扫描（请只对自己有权限的地址使用）
+# scan 127.0.0.1 -p 22,80,443,3389 -t 0.5
+# scan 192.168.1.0/24 -p 445,3389 --threads 512
+
+# 结果落盘，便于留档
+sysinfo --json --out report-sysinfo.json
+whoami --json --out report-whoami.json

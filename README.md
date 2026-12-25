@@ -1,0 +1,214 @@
+# opsbox v2.5 — Windows 运维工具箱（图形界面 + 命令行，单文件 exe）
+
+> ## ⚠ 系统要求
+> **Windows 10（1809 及以上）或 Windows 11，64 位。不兼容 Windows 7 / 8 / 8.1，也不支持 32 位系统。**
+> （打包用的是 Python 3.13，官方已不支持 Win7；另外 Win10 2004 以下没有 `pnputil /enum-devices`，外设页的 USB/蓝牙列表会是空的）
+
+## v2.5 更新 —— 开源发布版
+
+- **移除内置的私有 API 配置**：仓库里不再包含任何接口地址 / 模型名 / API Key。AI 助手和 Agent 需要自己配（三选一）：
+  1. GUI「AI 设置」里填（存 `%LOCALAPPDATA%\opsbox\ai.json`）
+  2. 环境变量：`OPSBOX_AI_BASE` / `OPSBOX_AI_KEY` / `OPSBOX_AI_MODEL`
+  3. 「免费模型预设」：设 `HUNYUAN_API_KEY` / `ZHIPUAI_API_KEY` / `SILICONFLOW_API_KEY` / `DASHSCOPE_API_KEY` / `OPENROUTER_API_KEY` 任意一个
+- **明确不兼容 Windows 7**（见上方系统要求）
+- 补 `LICENSE`（MIT）与 `.gitignore`
+
+---
+
+## v2.4 更新 —— 管理员启动 / Agent 脚本权限 / 网络页外设调试
+
+- **启动自动提权**：`opsbox-gui.exe`（以及 `opsbox.exe` 双击 或 `opsbox.exe gui`）启动先 `ShellExecuteW("runas")` 以管理员身份重启；
+  用户点「否」或拉不起来 → **自动回退普通模式**继续跑（`opsbox/elevate.py`）。
+  自动化/脚本可设 `OPSBOX_NO_ELEVATE=1` 或加 `--no-admin` 跳过；普通子命令（`opsbox usb` 等）不自动提权，避免满屏 UAC。
+- **Agent 拿到 bat / ps1 权限**：新增 `run_script` 工具（写 + 跑 `.ps1`/`.bat`：ps1 用 UTF-8 BOM + `-ExecutionPolicy Bypass -File`，
+  bat 用 GBK 存盘，脚本落 `%LOCALAPPDATA%\opsbox\scripts\`）；另有 `devlist`（USB/蓝牙/串口一览）、`adb` 工具。
+- **网络页新增「外设 / ADB / 串口」标签**（`opsbox/netdev.py` + `opsbox/gui/devtab.py`）：
+  - **USB 设备**：`pnputil /enum-devices /connected` 解析（约 0.5s），名称 / 类别 / VID:PID / 数量 / 状态 / 实例 ID，复合设备同名接口合并
+  - **蓝牙**：bthserv 服务状态 + 23 个蓝牙设备的列表；「打开蓝牙设置」/「重启蓝牙服务」（需管理员）
+  - **无线 ADB**：自动找 adb.exe（实测 `C:\platform-tools\adb.exe`）；刷新设备 / 连接 ip:port / 断开 / 扫局域网 5555 / mdns
+  - **串口调试**：注册表 `SERIALCOMM` 列 COM + 友好名（本机 7 个）；打开 / 关闭 / 发送（可自动 \r\n）/ 120ms 轮询接收；
+    8N1 用 Win32 API（CreateFileW/SetCommState/ReadFile/WriteFile）直连，不依赖 pyserial
+- 命令行：`opsbox usb` / `opsbox bt` / `opsbox adb devices|connect|disconnect|scan|mdns` / `opsbox com list|send|read`
+
+---
+
+## v2.3 更新 —— AI 助手升级为 Agent（基于 pi agent 魔改）
+
+- 新增 `opsbox/agent.py`：照 pi agent（earendil-works/pi，极简 agent harness）的 **agent loop** 复刻 + 魔改 ——
+  模型 → `tool_calls` → 本地执行 → 结果回填 → 再问模型 ……（最多 12 步）→ 最终答复
+- 工具（OpenAI function calling，模型支持 `tools`/`tool_calls` 即可）：
+  - pi 同款四件套：`bash`（cmd/ps，静默窗口）、`read`、`write`、`edit`
+  - opsbox 魔改：`sysinfo`、`bigfiles`（剪枝）、`clean_scan`、`lan`、`dnsdiag`、`startup`、`ports`
+- GUI「AI 助手」页：新增 **Agent 模式** 勾选（默认开），对话里逐步显示 `🔧 工具名 参数` / `↳ 结果` / 最终答复
+- 命令行：`opsbox agent "<任务>"`（`--max-steps 12`、`--model <模型名>`、`--context`）
+- 实测：`opsbox agent "先看下 DNS 正不正常…"` → 自动调 `dnsdiag` → 结论；GUI 里调 `sysinfo` → 内存 / C 盘结论
+- Rust 版 `ai` 仍是单轮调用（未做 agent loop）
+
+---
+
+## v2.2 更新
+
+- **AI 接口不内置**：改成自己填（ai.json / 环境变量 / 免费预设）；「AI 助手」页顶部有 **拉取模型列表** 按钮，
+  拉到后在下拉框里选一个即可替换模型并保存到 `%LOCALAPPDATA%\opsbox\ai.json`
+- **静默执行**：所有外部命令（cmd / powershell / ping / tracert / netsh / ipconfig / tasklist / sc / netstat / arp）
+  统一 `CREATE_NO_WINDOW`，GUI 里执行不再闪黑框
+- **C 盘大文件扫描改成剪枝算法**：目录大小缓存（`%LOCALAPPDATA%\opsbox\dirsize_cache.json`，1 小时有效）
+  → 扫之前先看目录大小，小于阈值整棵剪掉 → 只往大目录里钻；
+  实测用户目录 50MB 阈值：首次 59.5s → 第二次 18.5s（结果完全一致）
+- **Rust 版**：`opsbox-rs/`（零外部依赖，`cargo build --release` 得单个 `opsbox-rs.exe`）：
+  `exec cmd|ps`（静默）、`sysinfo`、`scan`（剪枝扫描）、`lan`、`clean-size`、`ai`
+
+---
+
+| 文件 | 说明 |
+|---|---|
+| `opsbox-gui.exe` | **图形界面版**（双击即开，无控制台窗口） |
+| `opsbox.exe` | **命令行版**（全部子命令，也能 `opsbox gui` 开界面） |
+
+工作区根目录各放了一份，`.\dist\` 里是同一份产物。源码在 `.\`（本目录）。
+
+---
+
+## 一、图形界面（opsbox-gui.exe）
+
+### 1) 主页 — 设备总览
+设备型号 / Windows 版本号(Build) / CPU / 内存(条数·频率) / 显卡 / 上次启动；
+**硬盘健康**：型号·容量·SSD·健康状态·寿命%·温度·通电时长（寿命需管理员，页面上有「以管理员身份重启」按钮）；
+**存储剩余**：C:\ D:\ 进度条。按钮：刷新 / 复制信息 / 发给 AI 分析。
+
+### 2) 网络（6 个标签页）
+
+**① 连接信息** — 每块网卡 IPv4/掩码/网关/DNS/是否活动 + 四张卡片：
+`本机 IP`、`上级节点(网关)`、`上上级节点(tracert 第2跳)`、`探测目标`；
+「扫描同网段设备 →」一键跳到局域网页。
+
+**② 局域网设备（新）** — 扫描同网段：
+- `ping 存活 → ARP 拿 MAC → 反查主机名 → 常见端口指纹猜类型`（打印机/摄像头/Windows/RDP/网关…）
+- 自动填当前网段（如 192.168.1.0/24），一键「扫描本网段」
+- 选中一台设备后有这些按钮：
+  - **Ping 选中（手动 1 次）** → 回填延迟列（绿<100ms / 黄 / 红=超时）
+  - **短 Ping（4 次）**
+  - **长 Ping 开关（持续）** → `ping -t`，实时把平均延迟写回该行
+  - **停止全部**
+  - **自动刷新 (30s)** 勾选框 → 每 30 秒把所有已知设备 ping 一遍并更新在线状态
+
+**③ DNS 检查** — 系统 DNS 配置 / hosts 改写 / 解析耗时 / 逐个 DNS 应答 / 与公共 DNS 对比；
+**【DNS 测速排行】新**：并发给 11 个公共 DNS（阿里/腾讯/114/百度/字节/Google/Cloudflare/Quad9）测速，
+给出排名 + 延迟 + 解析结果，并告诉你「最快的 DNS 是 xxx」（可在诊断修复页一键改过去）。
+
+**④ 诊断修复（新，思路移植自开源项目 aicbbuu/aicbbuu-network-tools）**
+- **一键分层诊断**：网关 → 公网 TCP443(裸 IP，不掺 DNS) → DNS 解析 → HTTPS 请求，
+  自底向上出「证据链」，前面不通就不下后面的结论，最后给结论 + 建议；
+- **修复动作**（10 个按钮，每个都先弹确认框，写明将执行的完整命令 / 影响 / 是否断网 / 是否要重启 / 风险等级）：
+  清空 DNS 缓存、查看 IP 配置、查看 Winsock 目录、重新获取 IP、重置 WinHTTP 代理、
+  重置 TCP/IP 协议栈、重置 Winsock 目录、DNS 改阿里、DNS 改腾讯、DNS 改回 DHCP。
+  需要管理员的会走 UAC 提权（`ShellExecuteW runas`）。
+
+**⑤ Ping 测试** — 短 ping(4 次) / 长 ping(持续) / 停止，实时统计 发送·接收·丢失·最短·平均·最长。
+
+**⑥ 外设 / ADB / 串口（v2.4 新）** — USB 设备（pnputil 枚举，VID:PID）/ 蓝牙（bthserv 状态 + 设备列表 + 重启服务）/
+无线 ADB（连接 ip:port、扫局域网 5555、mdns）/ 串口调试（COM 列表、8N1 打开·发送·接收，Win32 API 直连）。
+
+### 3) 文件管理
+- 选 **C:\ 或 D:\** + 阈值(MB) → **扫描大文件**（多线程 scandir + 小顶堆，用户目录 166s→30s，带进度）
+- 每个大文件给出规则化的清理建议（临时文件/缓存/日志/安装包/视频/系统文件…）
+- **【AI 标注可清理性】新**：把「序号|大小|路径」发给 AI，要求返回 JSON
+  `{"items":[{"i":0,"label":"clean|suspect|keep","why":"..."}]}`，
+  回填后**整行上色**：🟩 绿=可清理 / 🟨 黄=疑似可清理 / 🟥 红=不能清理，并在「清理建议」列显示 AI 理由；
+  「全选 AI·可清理」一键勾选
+- 勾选 → **删除选中（移到回收站）**（`SHFileOperationW`，可恢复）
+- 另两页：**系统垃圾清理**（%TEMP% / Windows\Temp / 缩略图缓存 / WER / 更新缓存 / 浏览器缓存 / 回收站 / Windows.old…）
+  和 **目录占用**排行
+
+### 4) 命令执行 / 5) 端口扫描 / 6) 启动项 / 7) AI 助手
+- **启动项（新）**：每行带上**应用图标**（`SHGetFileInfoW`→HICON→GetDIBits→tk.PhotoImage，纯 ctypes），
+  禁用/恢复/删除/打开位置不变
+- **AI 助手（新）**：
+  - 自动读本机 Hermes 配置（`%LOCALAPPDATA%\hermes\config.yaml`）的 providers，或在「AI 设置」里填任意 OpenAI 兼容接口
+  - 新增 **免费模型预设**（设置里下拉直接选）：**混元 Hunyuan（hy）hunyuan-lite 免费**、智谱 glm-4-flash、
+    硅基流动、阿里百炼 qwen-flash、OpenRouter :free
+  - **自动回退**：主用报 quota/403/402/503/429 时自动切到下一个可用候选（比如 hy 免费模型），并在对话里提示切换
+  - key 可用环境变量：`HUNYUAN_API_KEY` / `ZHIPUAI_API_KEY` / `SILICONFLOW_API_KEY` / `DASHSCOPE_API_KEY` / `OPENROUTER_API_KEY`
+    （或在「AI 设置」里手填）
+
+---
+
+## 二、命令行（opsbox.exe）
+
+```text
+opsbox.exe gui                                  图形界面
+opsbox.exe hw                                   设备详情（型号/版本/配置/硬盘健康）
+opsbox.exe trace 223.5.5.5                      上级节点 / 上上级节点
+
+opsbox.exe lan [CIDR]                           局域网设备扫描（ping+ARP+端口指纹）
+opsbox.exe netdiag                              分层网络诊断（网关→TCP443→DNS→HTTPS）
+opsbox.exe dnsbench [domain]                    公共 DNS 测速排行
+opsbox.exe fix flushdns|winsock_reset|tcp_reset|dns_ali|dns_tencent|dns_dhcp ...
+opsbox.exe dnsdiag www.baidu.com                DNS 排查（hosts/耗时/公共 DNS 对比）
+
+opsbox.exe clean [--clean] [--all]              C 盘清理扫描/清理
+opsbox.exe bigfiles C:\ --min-mb 100            大文件 + 清理建议
+opsbox.exe startup [list|disable|enable|delete] 启动项管理
+
+opsbox.exe ai "问题" [--context]                问 AI（--status 看当前配置）
+# 原有：cmd / ps / run / read / write / ls / find / grep / hash / tail / scan / discover
+#       ping / dns / net / ports / du / sysinfo / top / proc / kill / svc / disk / env / whoami / batch / shell
+```
+
+所有子命令支持 `--json` 与 `--out FILE`。
+
+---
+
+## 三、参考 / 借鉴的开源项目
+
+| 项目 | 借鉴点 | 落地 |
+|---|---|---|
+| [aicbbuu/aicbbuu-network-tools](https://github.com/aicbbuu/aicbbuu-network-tools) | 「证据链」分层诊断（网关→TCP443→DNS→HTTPS）+ 修复动作（带风险/断网/重启说明、UAC 提权、命令原文确认） | `opsbox/netdiag.py` + 网络「诊断修复」页 |
+| [Hmily-LCG/52pojie-Netdiag](https://github.com/Hmily-LCG/52pojie-Netdiag) | 一键修复 / DNS 劫持检测 / 访问异常排查的思路 | 诊断修复 + DNS 检查项 |
+| [Levanll/LanPulse](https://github.com/Levanll/LanPulse) | Windows 网络体检项组织（14 项检测 / 根因规则） | DNS 检查项 + 诊断建议 |
+| [YUNMO-universe/github-net-tuner](https://github.com/YUNMO-universe/github-net-tuner) | DNS 测速/择优 | `dnscheck.benchmark_dns()` |
+| giampaolo/psutil、glances、nmap、systeminformer、btop、fastfetch、osquery | 系统/进程/端口扫描 | 见 v1 章节 |
+
+---
+
+## 四、源码结构
+
+```
+opsbox\
+├─ opsbox\
+│   ├─ cli.py         命令行入口
+│   ├─ shellrun.py    cmd / powershell / 进程（超时、流式、编码）
+│   ├─ fileops.py     文件读写 / 查找 / 哈希 / tail
+│   ├─ scanners.py    scan / discover / ping / dns / net / ports / du
+│   ├─ sysinfo.py     sysinfo / top / proc / kill / svc / disk / env / whoami
+│   ├─ cleanup.py     清理分类 / 回收站删除 / 大文件多线程扫描 / 清理建议
+│   ├─ dnscheck.py    DNS 排查 + DNS 测速排行（自带 DNS 客户端）
+│   ├─ netdiag.py     分层诊断 + 修复动作（移植自 aicbbuu-network-tools）
+│   ├─ netinfo.py     网卡/IP/网关/DNS、tracert、短/长 ping、局域网扫描
+│   ├─ hardware.py    设备信息（CIM：型号/CPU/内存/GPU/硬盘健康/存储）
+│   ├─ startup.py     启动项（注册表 + 启动文件夹 + 备份恢复）
+│   ├─ icons.py       exe/lnk 图标 → tk.PhotoImage（纯 ctypes）
+│   ├─ ai.py          AI 接入 + 免费模型预设 + 候选回退
+│   └─ gui\           tkinter 界面
+├─ main.py / main_gui.py   两个入口
+├─ build.bat / build.ps1
+└─ dist\opsbox.exe、dist\opsbox-gui.exe
+```
+
+## 五、重新打包
+
+```bat
+pip install psutil pyinstaller
+build.bat
+```
+
+---
+
+## 六、注意事项
+
+- 局域网扫描 / 端口指纹 / `fix` 这些请只对自己有权限的网络使用；`fix` 里写操作会弹 UAC，高危项有二次确认。
+- 硬盘寿命/温度、`Get-StorageReliabilityCounter` 需要管理员。
+- AI：本仓库不内置任何 Key。在「AI 设置」里选一个免费预设并填对应 Key（如 `HUNYUAN_API_KEY`），或填自己的 OpenAI 兼容接口；主用失败会自动回退到下一个候选。
+- 清理永远跳过 exe 解压目录/自身目录/`%LOCALAPPDATA%\opsbox`，不会把自己删掉。
+
+MIT License（见 `LICENSE`）。

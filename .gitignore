@@ -1,0 +1,19 @@
+# 构建产物
+build/
+dist/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Rust
+opsbox-rs/target/
+
+# 临时/截图
+shot_*.png
+_t_*.py
+_patch_*.py
+*.log

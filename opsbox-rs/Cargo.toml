@@ -1,0 +1,15 @@
+[package]
+name = "opsbox-rs"
+version = "2.2.0"
+edition = "2021"
+description = "opsbox 运维工具箱 - Rust 版（零依赖，静默执行命令，剪枝大文件扫描）"
+
+[dependencies]
+# 全部用标准库实现，不引入外部 crate，保证离线可编译
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
