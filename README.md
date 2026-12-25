@@ -1,4 +1,4 @@
-# opsbox v2.6 — Windows 运维工具箱（图形界面 + 命令行，单文件 exe）
+# opsbox v2.7 — Windows 运维工具箱（图形界面 + 命令行，单文件 exe）
 
 > ## ⚠ 系统要求
 > **Windows 10（1809 及以上）或 Windows 11，64 位。不兼容 Windows 7 / 8 / 8.1，也不支持 32 位系统。**
@@ -15,6 +15,45 @@
 | ![系统垃圾清理](docs/screens/04-files-junk.png) | ![AI Agent](docs/screens/06-ai-agent.png) |
 
 > 截图均为本机实拍；图中的 IP / MAC / 主机名已打码（如 `10.122.*.*`、`04:EC:D8:xx:xx:xx`、`host-01`），AI 页的接口信息已替换成中性文字。
+
+---
+
+## v2.7 更新 —— 交换机配置助手（Cisco / H3C / 华为）+ 界面与交互优化
+
+侧边栏新增「**交换机**」页（第 3 项，紧挨「网络」）：
+
+| 功能 | 说明 |
+|---|---|
+| **设备清单** | 名称 / 厂商 / 地址；新增·编辑·删除·测试连通·连接（**双击直接连**）；密码可选是否落盘到 `%LOCALAPPDATA%\opsbox\switches.json` |
+| **Telnet 登录** | 纯 socket 自己实现（Python 3.13 已删 telnetlib），处理 IAC 协商；自动认出 `Username:` / `Password:` 提示；思科自动 `enable`；登录后自动关分页（`terminal length 0` / `screen-length disable` / `screen-length 0 temporary`） |
+| **SSH** | 装了 `paramiko` 就能用（`pip install paramiko`），没装会提示 |
+| **常用命令** | 每个厂商 15 条（版本 / 运行配置 / 接口状态 / IP 接口 / VLAN / MAC 表 / CDP·LLDP 邻居 / 路由表 / 生成树 / 日志 / CPU / 内存 / 电源风扇 / 资产…）；下拉选中即填入，**回车发送** |
+| **一键体检（半自动检测）** | 依次跑 8 条常用命令 → 左边**摘要**（型号·版本·运行时长·主机名·接口 UP/DOWN·VLAN 数·MAC 数·邻居数）+ **自动解读**（规则），右边是原始输出 |
+| **自动辅助解读** | 规则解读会点出 err-disabled 端口 / DOWN 接口数 / 是否生成树根桥…；点「让 AI 解读」把原始输出发给 AI，要它给「状态总结 + 按优先级的处理建议（带命令） + 信息不足之处」 |
+| **改配置前自动备份** | 下发任何配置前，先把 running-config / current-configuration 存到 `%LOCALAPPDATA%\opsbox\switch_backups\<设备>_<时间>_before.txt` |
+| **配置下发** | 输入框一行一条 → 确认框（列前 12 条）→ 自动进配置模式（`configure terminal` / `system-view`）→ 逐条下发 → 退出 → 可选 `write memory` / `save` → 再抓一次配置存 `_after.txt` |
+| **差异对比** | 改完自动出 unified diff（绿 `+` / 红 `-`）；也能任选两个历史备份手动「对比」 |
+
+新命令行：
+
+```text
+opsbox sw list                                          设备清单
+opsbox sw add --name core --host 192.168.1.2 --vendor cisco --user admin --password xxx
+opsbox sw run core "show version"                       发一条命令
+opsbox sw check core [--raw]                            一键体检 + 规则解读
+opsbox sw backup core                                   备份配置到本地
+opsbox sw apply core "vlan 100" "name test" [--save]    改配置（改前自动备份 + 出 diff）
+opsbox sw diff core                                     最近两份备份对比（或 sw diff a.txt b.txt）
+opsbox sw rm core
+```
+
+**界面与交互优化（v2.7）**
+
+- 侧边栏**分组**（网络 / 系统工具 / 扩展）+ **编号**，`Ctrl+1…9` 直接切页
+- **记住窗口大小位置 + 上次停留的页面**（`%LOCALAPPDATA%\opsbox\ui.json`），下次打开就在原位
+- **回车即执行**：AI 输入框 `Enter` 发送、`Shift+Enter` 换行；端口扫描目标 / 网段发现 CIDR / 局域网网段 / 大文件阈值 回车直接开跑
+- 「集成工具」页**首次进入自动检测**，不用先点「检测」
+- 交换机页：双击设备即连；体检 / 备份 / 对比都有「进行中」状态和结果提示；底部状态栏同步
 
 ---
 
@@ -155,7 +194,10 @@ opsbox iperf <host> [--secs 5] [--reverse]
 **⑥ 外设 / ADB / 串口（v2.4 新）** — USB 设备（pnputil 枚举，VID:PID）/ 蓝牙（bthserv 状态 + 设备列表 + 重启服务）/
 无线 ADB（连接 ip:port、扫局域网 5555、mdns）/ 串口调试（COM 列表、8N1 打开·发送·接收，Win32 API 直连）。
 
-### 3) 文件管理
+### 3) 交换机配置助手（v2.7 新）
+见上方「v2.7 更新」：设备清单 · Telnet/SSH 登录 · 常用命令 · 一键体检 · AI 解读 · 改前自动备份 · 差异对比。
+
+### 4) 文件管理
 - 选 **C:\ 或 D:\** + 阈值(MB) → **扫描大文件**（多线程 scandir + 小顶堆，用户目录 166s→30s，带进度）
 - 每个大文件给出规则化的清理建议（临时文件/缓存/日志/安装包/视频/系统文件…）
 - **【AI 标注可清理性】新**：把「序号|大小|路径」发给 AI，要求返回 JSON
@@ -166,7 +208,7 @@ opsbox iperf <host> [--secs 5] [--reverse]
 - 另两页：**系统垃圾清理**（%TEMP% / Windows\Temp / 缩略图缓存 / WER / 更新缓存 / 浏览器缓存 / 回收站 / Windows.old…）
   和 **目录占用**排行
 
-### 4) 命令执行 / 5) 端口扫描 / 6) 启动项 / 7) AI 助手
+### 5) 命令执行 / 6) 端口扫描 / 7) 启动项 / 8) 集成工具 / 9) AI 助手
 - **启动项（新）**：每行带上**应用图标**（`SHGetFileInfoW`→HICON→GetDIBits→tk.PhotoImage，纯 ctypes），
   禁用/恢复/删除/打开位置不变
 - **AI 助手（新）**：
@@ -195,6 +237,8 @@ opsbox.exe dnsdiag www.baidu.com                DNS 排查（hosts/耗时/公共
 opsbox.exe clean [--clean] [--all]              C 盘清理扫描/清理
 opsbox.exe bigfiles C:\ --min-mb 100            大文件 + 清理建议
 opsbox.exe startup [list|disable|enable|delete] 启动项管理
+
+opsbox.exe sw list|add|rm|run|check|backup|apply|diff   交换机配置助手（Cisco / H3C / 华为）
 
 opsbox.exe ai "问题" [--context]                问 AI（--status 看当前配置）
 # 原有：cmd / ps / run / read / write / ls / find / grep / hash / tail / scan / discover
@@ -249,6 +293,8 @@ opsbox\
 │   ├─ agent.py       Agent 内核（pi agent 式 agent loop + 14 个工具）
 │   ├─ netdev.py      USB / 蓝牙 / 无线 ADB / 串口（Win32 API）
 │   ├─ elevate.py     启动提权（runas），失败回退普通模式
+│   ├─ switchnet.py   交换机助手核心（Telnet/SSH 会话、命令集、体检解读、备份、diff）
+│   ├─ integrations.py 11 个高星工具注册表 + winget 安装
 │   └─ gui\           tkinter 界面
 ├─ main.py / main_gui.py   两个入口
 ├─ build.bat / build.ps1
@@ -271,5 +317,6 @@ build.bat
 - 硬盘寿命/温度、`Get-StorageReliabilityCounter` 需要管理员。
 - AI：本仓库不内置任何 Key，**也不提供任何免费的公开模型**——接口和 Key 都得你自己准备（「AI 设置」里填 Base URL / Key / 模型）。主用失败会自动回退到下一个已配置候选。
 - 清理永远跳过 exe 解压目录/自身目录/`%LOCALAPPDATA%\opsbox`，不会把自己删掉。
+- 交换机配置下发只对**你有权限的设备**用；每次下发前都会自动备份，改完会出 diff，`--save`/勾选「保存」才会写进启动配置。
 
 MIT License（见 `LICENSE`）。
