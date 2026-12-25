@@ -14,6 +14,7 @@ from .pages_ai import AiPage
 from .pages_core import ExecPage, ScanPage
 from .pages_files import FilesPage
 from .pages_home import HomePage
+from .pages_integrations import IntegrationsPage
 from .pages_net import NetworkPage
 from .pages_tools import StartupPage
 
@@ -24,6 +25,7 @@ NAV = [
     ("exec", "命令执行", ExecPage),
     ("scan", "端口扫描", ScanPage),
     ("startup", "启动项", StartupPage),
+    ("integrations", "集成工具", IntegrationsPage),
     ("ai", "AI 助手", AiPage),
 ]
 
