@@ -335,7 +335,7 @@ fn dir_size(p: &std::path::Path) -> u64 {
 
 // ---------------------------------------------------------------- main
 fn usage() {
-    println!("opsbox-rs 2.2.0 —— 运维工具箱 Rust 版（零依赖 / 静默窗口）");
+    println!("opsbox-rs 2.7.0 —— 运维工具箱 Rust 版（零依赖 / 静默窗口）");
     println!();
     println!("用法: opsbox-rs <命令> [参数]");
     println!("  exec cmd \"命令\"        用 cmd.exe 执行（静默，无黑框）");
