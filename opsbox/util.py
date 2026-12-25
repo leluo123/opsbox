@@ -9,7 +9,7 @@ import os
 import sys
 import unicodedata
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 APP_NAME = "opsbox"
 BANNER = (
     "opsbox %s - Windows 运维工具箱 | 图形界面 + cmd/powershell 执行 · 文件读写 · 扫描 · C盘清理 · DNS排查 · 启动项 · AI 助手" % VERSION
