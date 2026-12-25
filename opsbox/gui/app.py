@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""opsbox GUI 主窗口：侧边导航 + 页面容器 + 状态栏"""
+"""opsbox GUI 主窗口：侧边导航（分组 + 编号快捷键） · 页面容器 · 状态栏 · 窗口状态记忆"""
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import sys
 import tkinter as tk
@@ -16,32 +17,66 @@ from .pages_files import FilesPage
 from .pages_home import HomePage
 from .pages_integrations import IntegrationsPage
 from .pages_net import NetworkPage
+from .pages_switch import SwitchPage
 from .pages_tools import StartupPage
 
+# (key, 标签, 页面类, 分组标题 or None)
 NAV = [
-    ("home", "主页", HomePage),
-    ("network", "网络", NetworkPage),
-    ("files", "文件管理", FilesPage),
-    ("exec", "命令执行", ExecPage),
-    ("scan", "端口扫描", ScanPage),
-    ("startup", "启动项", StartupPage),
-    ("integrations", "集成工具", IntegrationsPage),
-    ("ai", "AI 助手", AiPage),
+    ("home", "主页", HomePage, None),
+    ("network", "网络", NetworkPage, "网络"),
+    ("switch", "交换机", SwitchPage, None),
+    ("files", "文件管理", FilesPage, "系统工具"),
+    ("exec", "命令执行", ExecPage, None),
+    ("scan", "端口扫描", ScanPage, None),
+    ("startup", "启动项", StartupPage, None),
+    ("integrations", "集成工具", IntegrationsPage, "扩展"),
+    ("ai", "AI 助手", AiPage, None),
 ]
+
+_UI_JSON = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "opsbox", "ui.json")
+
+
+def _load_ui_state():
+    try:
+        with open(_UI_JSON, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_ui_state(data):
+    try:
+        os.makedirs(os.path.dirname(_UI_JSON), exist_ok=True)
+        with open(_UI_JSON, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+    except OSError:
+        pass
 
 
 class OpsBoxApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("opsbox 运维工具箱 v%s" % VERSION)
-        self.geometry("1260x830")
         self.minsize(1100, 700)
         W.apply_theme(self)
+
+        # 恢复上次的窗口位置/大小 + 上次的页面
+        state = _load_ui_state()
+        geo = state.get("geometry")
+        try:
+            self.geometry(geo or "1260x830")
+        except Exception:
+            self.geometry("1260x830")
+
         self.ai_context = ""
         self._set_icon()
         self._build_layout()
         self._build_pages()
-        self.show_page("home")
+
+        last = state.get("page")
+        self.show_page(last if last in self.pages else "home")
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ---------------- 图标
     def _set_icon(self):
@@ -55,27 +90,37 @@ class OpsBoxApp(tk.Tk):
 
     # ---------------- 布局
     def _build_layout(self):
-        self.sidebar = tk.Frame(self, bg=W.PANEL, width=170)
+        self.sidebar = tk.Frame(self, bg=W.PANEL, width=180)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
         tk.Label(self.sidebar, text="opsbox", bg=W.PANEL, fg=W.ACCENT,
                  font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w", padx=16, pady=(18, 0))
         tk.Label(self.sidebar, text="Windows 运维工具箱", bg=W.PANEL, fg=W.MUTED,
-                 font=("Microsoft YaHei UI", 8)).pack(anchor="w", padx=16, pady=(0, 16))
+                 font=("Microsoft YaHei UI", 8)).pack(anchor="w", padx=16, pady=(0, 10))
 
         self.nav_buttons = {}
-        for key, label, _cls in NAV:
-            btn = tk.Button(self.sidebar, text=label, anchor="w", padx=16, pady=9, bd=0,
+        idx = 0
+        for key, label, _cls, group in NAV:
+            if group:
+                tk.Label(self.sidebar, text=group, bg=W.PANEL, fg="#5b6673", anchor="w",
+                         font=("Microsoft YaHei UI", 8)).pack(fill="x", padx=16, pady=(10, 2))
+            idx += 1
+            btn = tk.Button(self.sidebar, text="%d   %s" % (idx, label), anchor="w", padx=16, pady=8, bd=0,
                             relief="flat", bg=W.PANEL, fg=W.FG, activebackground=W.PANEL2,
                             activeforeground=W.ACCENT, highlightthickness=0, cursor="hand2",
                             font=("Microsoft YaHei UI", 10),
                             command=lambda k=key: self.show_page(k))
             btn.pack(fill="x")
             self.nav_buttons[key] = btn
+            if idx <= 9:   # Ctrl+1..9 切页
+                try:
+                    self.bind_all("<Control-Key-%d>" % idx, lambda e, k=key: self.show_page(k))
+                except Exception:
+                    pass
 
-        tk.Label(self.sidebar, text="v%s\nMIT License" % VERSION, bg=W.PANEL, fg="#4a5563",
-                 font=("Microsoft YaHei UI", 8), justify="left").pack(side="bottom", anchor="w", padx=16, pady=12)
+        tk.Label(self.sidebar, text="Ctrl+1…9 切页\nv%s · MIT License" % VERSION, bg=W.PANEL, fg="#4a5563",
+                 justify="left", font=("Microsoft YaHei UI", 8)).pack(side="bottom", anchor="w", padx=16, pady=12)
 
         self.main = ttk.Frame(self)
         self.main.pack(side="left", fill="both", expand=True)
@@ -89,7 +134,7 @@ class OpsBoxApp(tk.Tk):
 
     def _build_pages(self):
         self.pages = {}
-        for key, _label, cls in NAV:
+        for key, _label, cls, _group in NAV:
             self.pages[key] = cls(self)
         self.current = None
 
@@ -121,6 +166,17 @@ class OpsBoxApp(tk.Tk):
         self.show_page("ai")
         page = self.pages["ai"]
         page.ask("下面是 opsbox 的体检/巡检结果，请分析并给出建议：\n\n" + text)
+
+    # ---------------- 退出：记住窗口大小位置 + 最后页面
+    def _on_close(self):
+        try:
+            state = _load_ui_state()
+            state["geometry"] = self.geometry()
+            state["page"] = self.current or "home"
+            _save_ui_state(state)
+        except Exception:
+            pass
+        self.destroy()
 
 
 def main():
