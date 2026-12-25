@@ -199,6 +199,9 @@ class AiPage(BasePage):
             ttk.Button(quick, text=label, command=lambda p=prompt: self.send(p)).pack(side="left", padx=4)
 
         self.input.bind("<Control-Return>", lambda e: self.send())
+        # 直觉优先：Enter 直接发送，Shift+Enter 才换行
+        self.input.bind("<Return>", self._on_enter_key)
+        self.input.bind("<Shift-Return>", lambda e: None)
         self.after(100, self._poll)
         self.reload_config()
 
@@ -266,6 +269,10 @@ class AiPage(BasePage):
         self.view.insert("end", text, tag)
         self.view.see("end")
         self.view.configure(state="disabled")
+
+    def _on_enter_key(self, _event=None):
+        self.send()
+        return "break"
 
     def clear(self):
         self.history = []
