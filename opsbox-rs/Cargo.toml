@@ -1,6 +1,6 @@
 [package]
 name = "opsbox-rs"
-version = "2.2.0"
+version = "2.7.0"
 edition = "2021"
 description = "opsbox 运维工具箱 - Rust 版（零依赖，静默执行命令，剪枝大文件扫描）"
 
