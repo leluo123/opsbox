@@ -37,6 +37,7 @@ class FilesPage(BasePage):
         self.min_mb = ttk.Entry(bar, width=7)
         self.min_mb.insert(0, "100")
         self.min_mb.pack(side="left", padx=(4, 10))
+        self.min_mb.bind("<Return>", lambda e: self.scan_big())
         self.btn_scan = ttk.Button(bar, text="扫描大文件", style="Accent.TButton", command=self.scan_big)
         self.btn_scan.pack(side="left")
         self.status = ttk.Label(bar, text="就绪", style="Muted.TLabel")
