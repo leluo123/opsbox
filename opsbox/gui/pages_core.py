@@ -330,6 +330,7 @@ class ScanPage(BasePage):
         self.target = ttk.Entry(bar, width=24)
         self.target.insert(0, "127.0.0.1")
         self.target.pack(side="left", padx=(4, 10))
+        self.target.bind("<Return>", lambda e: self.do_scan())
         ttk.Label(bar, text="端口").pack(side="left")
         self.ports = ttk.Entry(bar, width=18)
         self.ports.insert(0, "1-1024")
@@ -428,6 +429,7 @@ class ScanPage(BasePage):
         self.cidr = ttk.Entry(bar, width=24)
         self.cidr.insert(0, "192.168.1.0/24")
         self.cidr.pack(side="left", padx=(4, 10))
+        self.cidr.bind("<Return>", lambda e: self.do_discover())
         ttk.Button(bar, text="开始探测", style="Accent.TButton", command=self.do_discover).pack(side="right")
         frame, self.disc_tree = W.make_tree(tab, [
             ("ip", "存活主机", 200, "w"), ("rtt", "状态", 120, "w")])
