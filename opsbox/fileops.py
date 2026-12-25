@@ -266,6 +266,38 @@ def cmd_find(args, ui):
     newer = args.newer_days * 86400 if args.newer_days is not None else None
     limit = args.limit or 200
 
+    # —— 有 fd（45.6k★）且没加体积/时间过滤时走 fd ——
+    _fd = shutil.which("fd")
+    if _fd and min_size is None and max_size is None and older is None and newer is None:
+        from .shellrun import run_process as _rp
+        _argv = [_fd, "--glob", "--color=never", "--hidden", "--no-ignore",
+                 pattern, root, "--max-results", str(limit)]
+        if args.type in ("f", "file"):
+            _argv += ["--type", "f"]
+        elif args.type in ("d", "dir"):
+            _argv += ["--type", "d"]
+        _rc, _out, _el = _rp(_argv, timeout=120)
+        _res = []
+        for _ln in (_out or "").splitlines():
+            try:
+                _st = os.stat(_ln)
+            except OSError:
+                continue
+            _res.append({"path": _ln, "size": _st.st_size, "mtime": _st.st_mtime})
+        if ui.as_json:
+            for r in _res:
+                r["mtime"] = fmt_time(r["mtime"])
+            ui.emit_json({"root": root, "pattern": pattern, "count": len(_res), "results": _res, "engine": "fd"})
+            return 0
+        if not _res:
+            ui.write("没有匹配 %s 的条目" % pattern)
+            return 0
+        ui.table(["大小", "修改时间", "路径"],
+                 [[human_size(r["size"]), fmt_time(r["mtime"]), r["path"]] for r in _res],
+                 aligns=["right", "left", "left"])
+        ui.write("共 %d 条（上限 %d · fd）" % (len(_res), limit))
+        return 0
+
     results = []
     for cur, dirs, files in os.walk(root):
         if args.type in ("f", "file"):
@@ -322,6 +354,33 @@ def cmd_grep(args, ui):
     include = args.include or "*"
     max_hits = args.max or 200
     hits = []
+
+    # —— 有 ripgrep 就先用它（GitHub 71k★，通常快 5~20 倍）——
+    _rg = shutil.which("rg")
+    if _rg:
+        from .shellrun import run_process as _rp
+        _argv = [_rg, "--line-number", "--no-heading", "--color=never", "--with-filename"]
+        if getattr(args, "ignore_case", False):
+            _argv.append("-i")
+        if include and include != "*":
+            _argv += ["--glob", include]
+        _argv += ["--max-count", str(max_hits), args.pattern, target]
+        _rc, _out, _el = _rp(_argv, timeout=120)
+        for _ln in (_out or "").splitlines():
+            if len(hits) >= max_hits:
+                break
+            _m = re.match(r"^(.*?):(\d+):(.*)$", _ln)
+            if not _m:
+                continue
+            hits.append({"path": _m.group(1), "line": int(_m.group(2)), "text": _m.group(3).strip()[:500]})
+        if ui.as_json:
+            ui.emit_json({"pattern": args.pattern, "target": target, "count": len(hits), "hits": hits,
+                          "engine": "ripgrep"})
+            return 0
+        for h in hits:
+            ui.write("%s:%d: %s" % (h["path"], h["line"], h["text"]))
+        ui.write("命中 %d 条（上限 %d · ripgrep）" % (len(hits), max_hits))
+        return 0
 
     def scan_file(fpath):
         if len(hits) >= max_hits:
