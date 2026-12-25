@@ -338,6 +338,132 @@ def cmd_com(args, ui):
     return 1
 
 
+# ---------------------------------------------------------------- 集成工具（GitHub 高星）
+def cmd_tools(args, ui):
+    from . import integrations as IG
+    if args.install:
+        rc, out = IG.install_tool(args.install)
+        ui.write(out or "")
+        return 0 if rc == 0 else 1
+    det = IG.detect()
+    rows = []
+    for t in IG.TOOLS:
+        d = det.get(t["key"], {})
+        rows.append({"name": t["name"], "stars": t["stars"], "installed": bool(d.get("found")),
+                     "path": d.get("path", ""), "version": d.get("version", ""),
+                     "repo": t["repo"], "desc": t["desc"]})
+    if ui.as_json:
+        ui.emit_json({"tools": rows})
+        return 0
+    ui.write("%-10s %-7s %-5s %s" % ("工具", "★", "状态", "版本 / 说明"))
+    for r in rows:
+        ui.write("  %-10s %-7s %-5s %s" % (r["name"], r["stars"], "已装" if r["installed"] else "未装",
+                                            r["version"] or r["desc"]))
+    ui.write("装一个：opsbox tools --install nmap")
+    return 0
+
+
+def cmd_pkg(args, ui):
+    from . import integrations as IG
+    act = (args.action or "list").lower()
+    if act == "list":
+        rows, rc, out = IG.winget_upgradable()
+        if ui.as_json:
+            ui.emit_json({"upgradable": rows})
+            return 0
+        for r in rows:
+            ui.write("%-42s %-32s %-14s -> %s" % (r["name"][:42], r["id"], r["ver"], r["avail"]))
+        ui.write("可升级 %d 个（opsbox pkg upgrade <id> / opsbox pkg upgrade --all）" % len(rows))
+        return 0
+    if act == "upgrade":
+        if getattr(args, "all", False):
+            rows, _rc, _out = IG.winget_upgradable()
+            okay = 0
+            for r in rows:
+                rc, out = IG.winget_upgrade(r["id"])
+                ui.write("[%s] %s" % ("OK" if rc == 0 else "FAIL", r["id"]))
+                okay += 1 if rc == 0 else 0
+            ui.write("完成 %d / %d" % (okay, len(rows)))
+            return 0
+        if not args.package:
+            ui.err("用法: opsbox pkg upgrade <id> | opsbox pkg upgrade --all")
+            return 1
+        rc, out = IG.winget_upgrade(args.package)
+        ui.write(out[-3000:])
+        return 0 if rc == 0 else 1
+    if act == "install":
+        if not args.package:
+            ui.err("用法: opsbox pkg install <id>")
+            return 1
+        rc, out = IG.winget_install(args.package)
+        ui.write(out[-3000:])
+        return 0 if rc == 0 else 1
+    if act == "search":
+        rows, rc, out = IG.winget_search(args.package or "")
+        for r in rows[:40]:
+            ui.write("%-42s %-36s %s" % (r["name"][:42], r["id"], r["ver"]))
+        return 0
+    ui.err("未知动作: %s" % act)
+    return 1
+
+
+def cmd_osq(args, ui):
+    from . import integrations as IG
+    if args.presets or (not args.sql and not args.preset):
+        for i, (n, sql) in enumerate(IG.OSQ_PRESETS, 1):
+            ui.write("%2d) %-22s %s" % (i, n, sql[:90]))
+        ui.write('用法: opsbox osq "SELECT * FROM processes LIMIT 5" | opsbox osq --preset 1')
+        return 0
+    sql = args.sql and " ".join(args.sql) or ""
+    if args.preset:
+        sql = IG.OSQ_PRESETS[int(args.preset) - 1][1]
+    rows, err = IG.osquery(sql)
+    if err:
+        ui.err("osquery 不可用: %s" % err)
+        return 1
+    if ui.as_json:
+        ui.emit_json({"rows": rows})
+        return 0
+    if not rows:
+        ui.write("(无结果)")
+        return 0
+    cols = list(rows[0].keys())
+    ui.write(" | ".join(cols))
+    for r in rows[:100]:
+        ui.write(" | ".join(str(r.get(c, ""))[:40] for c in cols))
+    ui.write("共 %d 行" % len(rows))
+    return 0
+
+
+def cmd_nmap(args, ui):
+    from . import integrations as IG
+    rows, err = IG.nmap_scan(args.target, ports=args.ports or "1-1024", timeout=args.timeout)
+    if err:
+        ui.err(err)
+        return 1
+    if ui.as_json:
+        ui.emit_json({"rows": rows})
+        return 0
+    for r in rows:
+        ui.write("%-16s %-6s %-8s %-14s %s" % (r["host"], r["port"], r["state"], r["service"], r["version"]))
+    ui.write("共 %d 条" % len(rows))
+    return 0
+
+
+def cmd_iperf(args, ui):
+    from . import integrations as IG
+    res = IG.iperf3_test(args.host, port=args.port, seconds=args.secs, reverse=args.reverse)
+    if ui.as_json:
+        ui.emit_json(res)
+        return 0 if res.get("ok") else 1
+    if not res.get("ok"):
+        ui.err(res.get("err", "失败"))
+        return 1
+    ui.write("%s %s:%d  ->  %.1f Mbps (%.1f MB/s)" % (
+        res["direction"], res["host"], res["port"], res["mbps"], res["mbps"] / 8))
+    return 0
+
+
 # ================================================================== 其它元命令
 def cmd_lan(args, ui):
     from . import netinfo
@@ -815,6 +941,32 @@ def build_parser():
     sp.add_argument("text", nargs="?", default=None, help="要发送的文本，默认 AT\\r\\n")
     sp.add_argument("--baud", type=int, default=115200)
     sp.add_argument("--wait", type=float, default=0.6)
+
+    # ---------------- 集成工具（GitHub 高星开源项目）
+    g = "8) 集成工具（GitHub 高星）"
+    sp = add("tools", cmd_tools, "%s：外接工具清单/状态（--install <key> 用 winget 装）" % g, alias=["integrations"])
+    sp.add_argument("--install", default=None, help="nmap / osquery / iperf3 / glances / fastfetch ...")
+
+    sp = add("pkg", cmd_pkg, "%s：winget 软件包管理（list / upgrade --all / install <id> / search <词>）" % g)
+    sp.add_argument("action", nargs="?", default="list", choices=["list", "upgrade", "install", "search"])
+    sp.add_argument("package", nargs="?", default=None)
+    sp.add_argument("--all", action="store_true", help="upgrade 时升级全部")
+
+    sp = add("osq", cmd_osq, "%s：osquery SQL 查主机（--presets 看预设）" % g, alias=["osquery"])
+    sp.add_argument("sql", nargs="*")
+    sp.add_argument("--preset", type=int, default=None, help="1..10 预设编号")
+    sp.add_argument("--presets", action="store_true")
+
+    sp = add("nmap", cmd_nmap, "%s：nmap -sV 服务/版本识别" % g)
+    sp.add_argument("target")
+    sp.add_argument("--ports", default="1-1024")
+    sp.add_argument("--timeout", type=float, default=300)
+
+    sp = add("iperf", cmd_iperf, "%s：iperf3 吞吐测速" % g)
+    sp.add_argument("host")
+    sp.add_argument("--port", type=int, default=5201)
+    sp.add_argument("--secs", type=int, default=5)
+    sp.add_argument("--reverse", action="store_true", help="反向上传测速")
 
     add("about", cmd_about, "关于本工具")
 
