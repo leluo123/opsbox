@@ -332,3 +332,9 @@ class IntegrationsPage(BasePage):
 
         W.run_bg(self, lambda: IG.iperf3_test(host, port, secs), done,
                  lambda e: self.ip_result.configure(text="出错: %s" % str(e)[:120]))
+
+
+    # 首次进入页面就自动检测，不用先点「检测」
+    def on_show(self):
+        if not self.detected:
+            self.refresh_tools()
