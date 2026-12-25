@@ -1,4 +1,4 @@
-# opsbox v2.5 — Windows 运维工具箱（图形界面 + 命令行，单文件 exe）
+# opsbox v2.6 — Windows 运维工具箱（图形界面 + 命令行，单文件 exe）
 
 > ## ⚠ 系统要求
 > **Windows 10（1809 及以上）或 Windows 11，64 位。不兼容 Windows 7 / 8 / 8.1，也不支持 32 位系统。**
@@ -15,6 +15,38 @@
 | ![系统垃圾清理](docs/screens/04-files-junk.png) | ![AI Agent](docs/screens/06-ai-agent.png) |
 
 > 截图均为本机实拍；图中的 IP / MAC / 主机名已打码（如 `10.122.*.*`、`04:EC:D8:xx:xx:xx`、`host-01`），AI 页的接口信息已替换成中性文字。
+
+---
+
+## v2.6 更新 —— 集成 GitHub 高星开源运维工具
+
+侧边栏新增「**集成工具**」页，5 个标签：
+
+| 标签 | 作用 | 接的高星项目 |
+|---|---|---|
+| **工具清单** | 11 个工具一键检测（已装 / 未装 + 版本）；选中未装的点「安装所选中」用 `winget` 一键装；「打开项目主页」跳 GitHub | 见下表 |
+| **软件升级 (winget)** | `winget upgrade` 列表 → 「升级选中」/「全部升级」 | microsoft/winget-cli **26.8k★** |
+| **osquery 查询** | 10 个预设 SQL（监听端口 / 进程 TOP / 启动项 / 已装软件 / 用户 / 网卡 / 已建立连接 / USB / 服务 / 计划任务）+ 自定义 SQL → 表格 | osquery/osquery **23.9k★** |
+| **nmap 服务识别** | `nmap -Pn -sV`：端口 → 服务名 + 版本 | nmap/nmap **14.4k★** |
+| **iperf3 测速** | 下拉选公共 iperf3 服务器 → 吞吐 Mbps | esnet/iperf **8.9k★** |
+
+另外 2 个「装了自动加速、没有照常跑」：
+- **ripgrep**（BurntSushi/ripgrep **71.2k★**）→ `opsbox grep` 自动改走 rg，快 5~20 倍
+- **fd**（sharkdp/fd **45.6k★**）→ `opsbox find` 自动改走 fd（未加体积/时间过滤时）
+
+新命令行：
+```
+opsbox tools                      列出 11 个工具的检测结果
+opsbox tools --install nmap       用 winget 装某个工具（nmap / osquery / iperf3 / glances / fastfetch ...）
+opsbox pkg list                   看 winget 可升级列表
+opsbox pkg upgrade --all          全部升级
+opsbox pkg install <id>           装包        opsbox pkg search <词>  搜包
+opsbox osq --presets              看 osquery 预设        opsbox osq --preset 1   执行预设
+opsbox osq "SELECT * FROM processes LIMIT 10"
+opsbox nmap 192.168.1.1 --ports 1-1024
+opsbox iperf <host> [--secs 5] [--reverse]
+```
+所有集成都是「有就用、没有提示装」，不把依赖硬打进 exe（体积仍 ~13 MB）。
 
 ---
 
@@ -182,6 +214,17 @@ opsbox.exe ai "问题" [--context]                问 AI（--status 看当前配
 | [Levanll/LanPulse](https://github.com/Levanll/LanPulse) | Windows 网络体检项组织（14 项检测 / 根因规则） | DNS 检查项 + 诊断建议 |
 | [YUNMO-universe/github-net-tuner](https://github.com/YUNMO-universe/github-net-tuner) | DNS 测速/择优 | `dnscheck.benchmark_dns()` |
 | giampaolo/psutil、glances、nmap、systeminformer、btop、fastfetch、osquery | 系统/进程/端口扫描 | 见 v1 章节 |
+| [BurntSushi/ripgrep](https://github.com/BurntSushi/ripgrep) 71.2k★ | 超快全文搜索 | `opsbox grep` 自动改用 rg |
+| [sharkdp/fd](https://github.com/sharkdp/fd) 45.6k★ | 超快文件查找 | `opsbox find` 自动改用 fd |
+| [nicolargo/glances](https://github.com/nicolargo/glances) 34.1k★ | 监控看板 | 工具清单检测 + `glances -w` 提示 |
+| [microsoft/winget-cli](https://github.com/microsoft/winget-cli) 26.8k★ | 包管理 | 集成工具页「软件升级」+ `opsbox pkg` |
+| [fastfetch-cli/fastfetch](https://github.com/fastfetch-cli/fastfetch) 25.7k★ | 一屏系统信息 | 工具清单检测 |
+| [osquery/osquery](https://github.com/osquery/osquery) 23.9k★ | SQL 查主机 | 集成工具页「osquery 查询」+ `opsbox osq` |
+| [bee-san/RustScan](https://github.com/bee-san/RustScan) 21.0k★ | 超快端口扫描 | 工具清单检测 |
+| [muesli/duf](https://github.com/muesli/duf) 15.4k★ | 磁盘占用 | 工具清单检测 |
+| [nmap/nmap](https://github.com/nmap/nmap) 14.4k★ | 服务/版本识别 | 集成工具页「nmap 服务识别」+ `opsbox nmap` |
+| [bootandy/dust](https://github.com/bootandy/dust) 12.9k★ | 目录占用排行 | 工具清单检测 |
+| [esnet/iperf](https://github.com/esnet/iperf) 8.9k★ | 吞吐测速 | 集成工具页「iperf3 测速」+ `opsbox iperf` |
 
 ---
 
